@@ -1,0 +1,189 @@
+schema_version = 1
+
+[device]
+name = "rtwo"
+soc = "SM8550"
+os_profile = "macos-27.3-26C5035r"
+summary = "Motorola Moto X40 (XT2301-5 / rtwo, SM8550 / kalama, 12 GiB RAM, 256 GiB UFS LUN 4) macOS 27.3 bring-up on UniXNU Format 2."
+
+[[area]]
+id = "configuration"
+status = "planned"
+components = ["SoftwareAES", "AppleKeyStoreState"]
+paths = ["board.toml", "feeds.toml", "configs/**", ".gitmodules", ".github/**", ".gitignore"]
+inputs = ["Motorola Moto X40 (XT2301-5 / rtwo), SM8550 (kalama), 12 GiB RAM, 256 GiB UFS (sde31 LUN 4), target profile macos-27.3-26C5035r."]
+configuration = ["board.toml Format 2 with [arch] page_size = 16384, [userdata] first_lba = 2490624, last_lba = 61822970, lba_bytes = 4096, data_gib = 192, defconfig rtwo_macos_defconfig."]
+procedure = ["./unixnu defconfig rtwo_macos_defconfig -D ../UniXNU-rtwo --os macos-27 && ./unixnu fetch && ./unixnu status --json"]
+findings = ["Previous round reused prebuilt UniXNU-sheng binaries with binary LUN 4 patches; switched to native Format 2 source build for rtwo."]
+completion = ["All source pins resolve; every selected component and dependency has a record; status shows intended rtwo overrides and patch order."]
+limits = ["Stage 1 focuses on minimal bootable macOS bring-up before enabling peripheral drivers."]
+next_action = ["Validate ./unixnu tree and porting-record.py check, then build via CI."]
+evidence = []
+
+[[area]]
+id = "firmware"
+status = "planned"
+components = ["DarwinBoot"]
+paths = ["proprietary-files.txt", "firmware/**"]
+inputs = ["Mu-Silicium uefi-rtwo (Platforms/Motorola/rtwoPkg), ABL header_version=4, uncompressed ARM64 Image, text_offset=0x0, FD_BASE=0xA7100000, FD_SIZE=0x00300000."]
+configuration = ["[firmware] config = rtwo, dsc = Platforms/Motorola/rtwoPkg/rtwo.dsc, [bootimg.image] header_version = 4, embed_ramdisk_in_kernel = true, ramdisk_compression = uefi-chunks."]
+procedure = ["./unixnu build firmware --uefi ../uefi-rtwo"]
+findings = ["Verified on device ZY22GCCZV9: ABL requires header_version=4, uncompressed kernel, text_offset=0x0; Project Silicium logo, UniXNU menu, volume/power keys, and Reboot to Fastboot work."]
+completion = ["Firmware image builds, enters UniXNU via DarwinBoot, publishes 1080x2400 GOP framebuffer, and preserves rtwo memory reservations."]
+limits = ["Currently relies on SimpleFbDxe (ABL splash_region) for Stage 1 display."]
+next_action = ["Build clean uefi-rtwo FD and boot via ./unixnu bootimg."]
+evidence = []
+
+[[area]]
+id = "cpu"
+status = "planned"
+components = ["ArmDTPlatform", "ArmCpu"]
+paths = ["dts/rtwo.dts"]
+inputs = ["SM8550 (kalama) 8-core topology: 3x Cortex-A510 (E) + 4x A715/A710 + 1x X3 (P), GICv3, PSCI SMC, 19.2 MHz counter with timebase-hz=24000000."]
+configuration = ["dts/rtwo.dts includes sm8550.dtsi with E/P cluster tags; ArmDTPlatform and ArmCpu selected."]
+procedure = ["Boot rtwo_macos_defconfig kernel with -v vc-text=1 smp=1 armcpu-spi-ipi=1 armcpu-self-ipi=1."]
+findings = ["SM8550 CPU topology and GICv3 match UniXNU-sm8550-common."]
+completion = ["Every enabled CPU reaches its entry checkpoint and timer/IPI handling works on each enabled CPU."]
+limits = ["Pending first source-built rtwo kernel boot verification."]
+next_action = ["Verify SMP bring-up on native rtwo kernel."]
+evidence = []
+
+[[area]]
+id = "memory"
+status = "planned"
+components = []
+paths = ["dts/**"]
+inputs = ["12 GiB DRAM (MemTotal 11563916 kB), reserved-memory from rtwo_live.dtb including splash_region @ 0xb8000000 size 0x2b00000."]
+configuration = ["[arch] page_size = 16384, CONFIG_XNU_ARM64_16K_PAGES=y, owned_memory_size = 0x180000000, owned_memory_excluded_ranges = 64."]
+procedure = ["Verify MemoryMapLib in uefi-rtwo against device_baseline/rtwo_mem_map.txt and iomem.txt."]
+findings = ["16K hybrid page table boot on rtwo previously reported ~11.0 GiB usable memory."]
+completion = ["All handoff regions are accounted for and 16 KiB CPU page tables operate cleanly without overlapping reserved carveouts."]
+limits = ["GPU 4 KiB SMMU deferred until Stage 2 Adreno740 enablement."]
+next_action = ["Audit uefi-rtwo MemoryMapLib against rtwo_mem_map.txt."]
+evidence = []
+
+[[area]]
+id = "storage"
+status = "planned"
+components = ["ShengUfs", "VerifiedRoot", "RamBlock", "VirtioMmioBlock"]
+paths = ["drivers/ShengUfs/**"]
+inputs = ["Qualcomm UFS 1d840000.ufshc; userdata on /dev/block/sde31 (UFS LUN 4), 4K LBA 2490624..61822970 (226.33 GiB)."]
+configuration = ["drivers/ShengUfs patched cleanly at source level with kUserdataLun = 4; CONFIG_XNU_SOURCE_STORAGE=y, CONFIG_XNU_SOURCE_STORAGE_TABLES=userdata, data_gib = 192."]
+procedure = ["Build libShengSourceStorage.a from rtwo drivers/ShengUfs and verify GPT/SHNGROOT/Data mount on LUN 4."]
+findings = ["Upstream ShengUfs hardcoded LUN 0; rtwo places userdata on LUN 4 (sde31). Source-level kUserdataLun=4 replaces binary patching."]
+completion = ["Host: UFS link/queue init succeeds.", "Reads: LUN 4 GPT and SHNGROOT manifest parse cleanly.", "Root: OS/SystemOS/App and Data mount and launchd starts."]
+limits = ["Pending first source-built LUN 4 kernel test on device."]
+next_action = ["Build kernel + userdata-root.img + data.dbr and test LUN 4 root mount."]
+evidence = []
+
+[[area]]
+id = "display"
+status = "planned"
+components = ["GopFramebuffer"]
+paths = ["board.toml", "dts/rtwo.dts"]
+inputs = ["CSOT NT37705 1080x2400 DSC command-mode panel; ABL linear framebuffer at 0xb8000000 (splash_region)."]
+configuration = ["GopFramebuffer + CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y + vc-text=1 for Stage 1 console and framebuffer handoff."]
+procedure = ["Boot with offline-legacy-gop=1 vc-text=1 and verify console + WindowServer output."]
+findings = ["1080x2400 SimpleFbDxe framebuffer works cleanly in UEFI and early XNU console."]
+completion = ["Framebuffer console and userland presentation render cleanly at 1080x2400."]
+limits = ["Native DPU scanout and DCS backlight control deferred to Stage 2."]
+next_action = ["Verify WindowServer framebuffer output on SimpleFB."]
+evidence = []
+
+[[area]]
+id = "input"
+status = "planned"
+components = []
+paths = ["board.toml"]
+inputs = ["Goodix GT9916P SPI touch (qupv3_se4_spi, reset tlmm 24, irq tlmm 25, max 17280x38400); PMK8550 power/volume keys."]
+configuration = ["ADT buttons node configured; Goodix GT9916P driver not yet enabled in Stage 1."]
+procedure = ["Implement or adapt Goodix GT9916P SPI touch driver after Stage 1 desktop bring-up."]
+findings = ["UEFI buttons work via PMK8550 SPMI v7."]
+completion = ["Touches map to 1080x2400 display and physical buttons produce HID reports."]
+limits = ["Touch driver pending Stage 2."]
+next_action = ["Use USB HID keyboard/mouse or auto-login for Stage 1 desktop verification."]
+evidence = []
+
+[[area]]
+id = "gpu"
+status = "planned"
+components = []
+paths = ["board.toml"]
+inputs = ["Adreno 740 (SM8550), NativeMetal mainline backend."]
+configuration = ["Deferred to Stage 2 (gpu_addon = false in Stage 1) to isolate root mount and launchd bring-up."]
+procedure = ["Enable Adreno740 + NativeMetal + 4 KiB GPU SMMU after Stage 1 reaches desktop."]
+findings = ["SM8550 Adreno 740 is supported by UniXNU-sm8550-common."]
+completion = ["GPU submissions complete over 4 KiB SMMU mappings and NativeMetal renders cleanly."]
+limits = ["Not enabled in Stage 1."]
+next_action = ["Enable after Stage 1 reaches launchd/WindowServer."]
+evidence = []
+
+[[area]]
+id = "network"
+status = "planned"
+components = []
+paths = ["board.toml"]
+inputs = ["SM8550 WCN7850 Wi-Fi/BT and USB-C (QcomDwc3) to be inventoried for Stage 2."]
+configuration = ["Deferred to Stage 2."]
+procedure = ["Enable Ath12kWifi / QcaBluetooth / QcomDwc3 after Stage 1 desktop bring-up."]
+findings = ["Pending hardware firmware extraction from rtwo vendor partition."]
+completion = ["Wi-Fi/BT/USB work with rtwo vendor firmware."]
+limits = ["Not enabled in Stage 1."]
+next_action = ["Extract rtwo Wi-Fi/BT firmware after Stage 1 boots."]
+evidence = []
+
+[[area]]
+id = "audio"
+status = "planned"
+components = []
+paths = ["board.toml"]
+inputs = ["SM8550 ADSP / speaker codec to be inventoried for Stage 2."]
+configuration = ["Deferred to Stage 2."]
+procedure = ["Inventory rtwo audio codecs and enable CoreAudio HAL plug-in in Stage 2."]
+findings = ["Pending Stage 1 completion."]
+completion = ["Audio playback works on speaker/USB-C."]
+limits = ["Not enabled in Stage 1."]
+next_action = ["Defer until Stage 1 desktop boots."]
+evidence = []
+
+[[area]]
+id = "power"
+status = "planned"
+components = []
+paths = ["board.toml"]
+inputs = ["PMK8550 / RPMh rails and battery manager."]
+configuration = ["Deferred to Stage 2; sleep-disabled = 1 in ADT defaults."]
+procedure = ["Add battery/thermal/cpufreq support after Stage 1."]
+findings = ["PMK8550 SDAM2 fastboot reboot verified in UEFI."]
+completion = ["CPU frequency scaling and battery reporting work."]
+limits = ["Not enabled in Stage 1."]
+next_action = ["Defer until Stage 1 desktop boots."]
+evidence = []
+
+[[area]]
+id = "packaging"
+status = "planned"
+components = ["XnuPrelink"]
+paths = ["scripts/package.sh", "patches/**", "package/**"]
+inputs = ["macos-27.3-26C5035r IPSW, XnuPrelink, Data seed (192 GiB), uefi-rtwo FD, header_version=4 bootimg."]
+configuration = ["[package], [payload], [payload.runtime], [bootimg] configured for rtwo in board.toml."]
+procedure = ["Run GitHub Actions workflow on ubuntu-24.04-arm (with xcodebuild-linux-action-arm64 / UniXNU Linux toolchain)."]
+findings = ["Configured clean Format 2 layout and CI workflow."]
+completion = ["Kernel, prelink, payload, and boot.img build cleanly from source and boot on Moto X40."]
+limits = ["First CI run pending."]
+next_action = ["Push UniXNU-rtwo and uefi-rtwo and trigger CI build."]
+evidence = []
+
+[[area]]
+id = "diagnostics"
+status = "planned"
+components = []
+paths = ["unixnu.lock"]
+inputs = ["vc-text=1 on-screen console, exec-log=1, boot-progress=2, log=1 (last 32 MiB of userdata LUN 4)."]
+configuration = ["Enabled in [payload] kernel_args for Stage 1 bring-up."]
+procedure = ["Capture on-screen kernel logs or pull BootLog from sde31 in recovery."]
+findings = ["On-screen framebuffer console verified on rtwo 1080x2400 display."]
+completion = ["Each bring-up milestone has reproducible build commands and device evidence."]
+limits = ["Pending Stage 1 native kernel run."]
+next_action = ["Record Stage 1 boot logs after first CI build."]
+evidence = []

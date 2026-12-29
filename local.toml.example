@@ -1,0 +1,4 @@
+# Copy to local.toml (git-ignored) for local checkouts and overrides.
+
+[source.sm8550]
+# path = "../UniXNU-sm8550-common"

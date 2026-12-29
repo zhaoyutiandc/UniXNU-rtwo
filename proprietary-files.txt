@@ -1,0 +1,3 @@
+# Proprietary firmware inputs for Motorola Moto X40 (rtwo).
+# Stage 1 minimal bring-up does not require vendor peripheral firmware blobs yet.
+# Stage 2 will record Adreno GMU/ZAP, Wi-Fi/BT, and ADSP firmware hashes here.

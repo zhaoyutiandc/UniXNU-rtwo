@@ -1,0 +1,170 @@
+name: package-rtwo-linux-arm64
+
+# Builds Motorola Moto X40 (rtwo) macOS 27.3 images on ubuntu-24.04-arm
+# using UniXNU's Linux toolchain and optional owngoal-dev/xcodebuild-linux-action-arm64 (iDroid).
+
+on:
+  workflow_dispatch:
+    inputs:
+      uefi_repository:
+        description: "uefi-rtwo repository (owner/name)"
+        type: string
+        default: ""
+      uefi_ref:
+        description: "uefi-rtwo git ref"
+        type: string
+        default: "main"
+      unixnu_ref:
+        description: "UniXNU core ref (empty: pinned configs/companion-pins.toml commit)"
+        type: string
+        default: ""
+      build_targets:
+        description: "UniXNU build steps to run"
+        type: choice
+        options: ["kernel", "kernel package firmware", "all"]
+        default: "kernel package firmware"
+      use_idroid_xcode:
+        description: "Stage Xcode 27.3 via owngoal-dev/xcodebuild-linux-action-arm64@v1 (iDroid)"
+        type: boolean
+        default: true
+      unique_chip_id:
+        description: "8-hex-digit platform seed (empty: default 00000001)"
+        type: string
+        default: "00000001"
+      data_seed_url:
+        description: "Optional HTTPS URL to an existing macOS data.dbr seed (required for payload/bootimg on Linux)"
+        type: string
+        default: ""
+      data_seed_sha256:
+        description: "SHA-256 of data_seed_url"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-rtwo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    steps:
+      - name: Checkout UniXNU-rtwo
+        uses: actions/checkout@v4
+        with:
+          path: device
+          submodules: recursive
+
+      - name: Resolve pinned companion refs
+        id: refs
+        env:
+          INPUT_UNIXNU_REF: ${{ inputs.unixnu_ref }}
+          INPUT_UEFI_REPO: ${{ inputs.uefi_repository }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import os, tomllib
+          from pathlib import Path
+          pins = tomllib.loads(Path("device/configs/companion-pins.toml").read_text())
+          unixnu_ref = os.environ["INPUT_UNIXNU_REF"].strip() or pins["companion"]["unixnu"]["commit"]
+          uefi_repo = os.environ["INPUT_UEFI_REPO"].strip() or f'{os.environ["REPO_OWNER"]}/uefi-rtwo'
+          print(f"unixnu_ref={unixnu_ref}")
+          print(f"uefi_repo={uefi_repo}")
+          PY
+
+      - name: Checkout UniXNU core
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: ${{ steps.refs.outputs.unixnu_ref }}
+          path: UniXNU
+          submodules: recursive
+
+      - name: Checkout uefi-rtwo
+        if: inputs.build_targets != 'kernel'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.refs.outputs.uefi_repo }}
+          ref: ${{ inputs.uefi_ref }}
+          path: uefi-rtwo
+          submodules: recursive
+          token: ${{ secrets.UNIXNU_DEVICE_TOKEN || github.token }}
+
+      - name: Install UniXNU Linux toolchain
+        run: |
+          sudo python3 UniXNU/scripts/linux/setup-toolchain.py
+
+      - name: Setup Apple Xcode 27.3 on ARM64 Linux via iDroid
+        id: xcode
+        if: inputs.use_idroid_xcode == true
+        uses: owngoal-dev/xcodebuild-linux-action-arm64@v1
+        with:
+          command: |
+            xcodebuild -version
+            xcrun --sdk macosx --show-sdk-version
+
+      - name: Configure and verify UniXNU-rtwo
+        working-directory: UniXNU
+        run: |
+          ./unixnu defconfig rtwo_macos_defconfig -D ../device --os macos-27
+          ./unixnu fetch -D ../device
+          ./unixnu status --json -D ../device --os macos-27
+          python3 scripts/porting-record.py check --device ../device
+          ./unixnu ipsw info --os macos-27
+          ./unixnu ipsw fetch --os macos-27
+
+      - name: Download optional Data seed (data.dbr)
+        if: inputs.data_seed_url != ''
+        env:
+          SEED_URL: ${{ inputs.data_seed_url }}
+          SEED_SHA: ${{ inputs.data_seed_sha256 }}
+        run: |
+          mkdir -p runtime
+          curl -fsSL "$SEED_URL" -o runtime/data.dbr
+          if [ -n "$SEED_SHA" ]; then
+            echo "${SEED_SHA}  runtime/data.dbr" | sha256sum -c -
+          fi
+
+      - name: Build UniXNU targets for rtwo (macos-27)
+        working-directory: UniXNU
+        env:
+          UNIXNU_UNIQUE_CHIP_ID: ${{ inputs.unique_chip_id }}
+          BUILD_TARGETS: ${{ inputs.build_targets }}
+        run: |
+          set -euo pipefail
+          ./unixnu build kernel --os macos-27
+          if [ "$BUILD_TARGETS" != "kernel" ]; then
+            ./unixnu build package --os macos-27
+            ./unixnu build firmware --os macos-27 --uefi ../uefi-rtwo
+          fi
+          if [ "$BUILD_TARGETS" = "all" ]; then
+            if [ ! -f ../runtime/data.dbr ]; then
+              echo "error: payload/bootimg on Linux requires data_seed_url (data.dbr generated via macOS hdiutil)" >&2
+              exit 1
+            fi
+            ./unixnu build payload --os macos-27 --data-ramdisk ../runtime/data.dbr
+            ./unixnu bootimg --os macos-27 --uefi ../uefi-rtwo --data-ramdisk ../runtime/data.dbr
+          fi
+
+      - name: Cleanup iDroid mount
+        if: always() && steps.xcode.outputs.cleanup != ''
+        env:
+          CLEANUP: ${{ steps.xcode.outputs.cleanup }}
+        run: bash "$CLEANUP"
+
+      - name: Upload rtwo build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rtwo-macos27-${{ inputs.build_targets }}
+          retention-days: 3
+          if-no-files-found: warn
+          path: |
+            UniXNU/out/rtwo/macos-27.3-26C5035r/rtwo_macos/kernel/kernel.macho
+            UniXNU/out/rtwo/macos-27.3-26C5035r/rtwo_macos/payload/payload.img
+            UniXNU/out/rtwo/macos-27.3-26C5035r/rtwo_macos/boot/boot*.img
+            UniXNU/out/rtwo/macos-27.3-26C5035r/rtwo_macos/logs/**
+            uefi-rtwo/Build/rtwoPkg/*/FV/SILICIUM_UEFI.fd

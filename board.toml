@@ -1,0 +1,218 @@
+schema_version = 2
+
+[board]
+name = "rtwo"
+soc = "SM8550"
+soc_source = "sm8550"
+os_profile = "macos-27.3-26C5035r"
+description = "Motorola Moto X40 (XT2301-5 / rtwo)"
+kit = "rtwo"
+
+[arch]
+# 16 KiB CPU + 4 KiB GPU SMMU hybrid page tables (matches macos-27.3-26C5035r).
+page_size = 16384
+
+[userdata]
+# /dev/block/sde31 (UFS LUN 4), 243,025,293,312 bytes (226.33 GiB).
+# 512-byte start=19924992, size=474658776 -> 4096-byte first_lba=2490624, blocks=59332347.
+first_lba = 2490624
+last_lba = 61822970
+lba_bytes = 4096
+
+[components]
+# Stage 1 minimal macOS bring-up component set (no Xiaomi-specific peripherals).
+# Drivers for Goodix GT9916P SPI touch, Adreno 740 NativeMetal, Wi-Fi/BT, and Audio
+# will be enabled in subsequent bring-up stages after reaching launchd/WindowServer.
+include = [
+  "ArmDTPlatform",
+  "ArmCpu",
+  "XnuPrelink",
+  "DarwinBoot",
+  "ShengUfs",
+  "VerifiedRoot",
+  "RamBlock",
+  "GopFramebuffer",
+  "AppleKeyStoreState",
+  "SoftwareAES",
+]
+
+[kernel]
+defconfig = "rtwo_macos_defconfig"
+archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+  "component:SoftwareAES",
+  "build-libpthread-kernel.py",
+  "component:ShengUfs",
+  "component:RamBlock",
+  "component:AppleKeyStoreState",
+  "build-gop-legacy-display-27.py",
+  "build-fileset-release-reference.py --tree . --lto",
+]
+config_fragments = ["arch:configs/common.config", "os:configs/macos.config"]
+patch_series = [
+  "arch:patches/xnu/series",
+  "soc:patches/xnu-12377/series",
+  "os:patches/xnu/series",
+  "device:patches/xnu/series",
+]
+
+[device_tree]
+source = "device:dts/rtwo.dts"
+include_dirs = ["soc:dts"]
+
+[firmware]
+config = "rtwo"
+dsc = "Platforms/Motorola/rtwoPkg/rtwo.dsc"
+fd = "Build/rtwoPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+submodules = [
+  "Common/Mu",
+  "Common/Mu_OEM_Sample",
+  "Silicium-ACPI",
+  "Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl",
+]
+patches = ["Resources/MuPatches/Gic-Spurious.patch"]
+packages = [
+  "{uefi}",
+  "{uefi}/Platforms/Motorola",
+  "{tree}/package",
+  "{tree}/drivers/DarwinBoot",
+  "{edk2}",
+  "{uefi}/Common/Mu",
+  "{uefi}/Common/Mu_OEM_Sample",
+  "{uefi}/Silicon/Qualcomm",
+  "{uefi}/Silicon/Silicium",
+  "{uefi}/Silicium-ACPI",
+  "{uefi}/Silicium-ACPI/Platforms/Motorola",
+  "{uefi}/Silicium-ACPI/Silicon/Qualcomm",
+]
+
+[firmware.defines]
+ENABLE_SECUREBOOT = "1"
+DEVICE_MODEL = "rtwo"
+MEMORY_PROTECTION = "TRUE"
+SHIP_MODE = "FALSE"
+BUILDID_STRING = "rtwo-bringup"
+
+[bootimg]
+template = false
+max_image_bytes = 202375168
+dtb = "build/rtwo/rtwo.dtb"
+dtb_node = [
+  { path = "/reserved-memory/splash_region", props = [
+    { name = "label", type = "s", value = "cont_splash_region" },
+    { name = "reg", type = "x", value = ["0x0", "0xb8000000", "0x0", "0x2b00000"] },
+  ] },
+]
+
+[bootimg.image]
+# Verified Moto X40 ABL contract: header_version=4, uncompressed ARM64 Image, text_offset=0x0.
+header_version = 4
+embed_ramdisk_in_kernel = true
+ramdisk_compression = "uefi-chunks"
+ramdisk_max_bytes = 199229440
+
+[payload]
+volume = "RTWOESP"
+size_mib = 256
+root_policies = "{tree}/build/sheng-source-storage/root-policies.bin"
+loader = "firmware"
+title = "Boot macOS 27.3 (Moto X40)"
+dram_size = "0x80000000"
+panic_screen = true
+timeout = 3
+# Minimal Stage-1 bring-up boot args: SimpleFB + vc-text + UFS LUN 4 root + persistent Data.
+kernel_args = [
+  "-v",
+  "serial=3",
+  "debug=0x14e",
+  "kt_fixed_zones=120",
+  "-no_slto_panic",
+  "use_contiguous_hint=0",
+  "vc-text=1",
+  "exec-log=1",
+  "apfs-boot-shim=1",
+  "timebase-hz=24000000",
+  "native-source-storage=1",
+  "native-ufs-root=1",
+  "offline-legacy-register=1",
+  "offline-legacy-gop=1",
+  "offline-legacy-unit-scale=1",
+  "offline-legacy-pm=1",
+  "offline-legacy-validate=1",
+  "offline-legacy-transfer=1",
+  "offline-legacy-cpu-present=1",
+  "offline-legacy-phase=4",
+  "aks=1",
+  "aks-sls=3",
+  "aks-data-identity=1",
+  "data-persist=2",
+  "smp=1",
+  "armcpu-spi-ipi=1",
+  "armcpu-self-ipi=1",
+  "disable-watchdogd=1",
+  "boot-progress=2",
+  "log=1",
+]
+
+[payload.install]
+title = "Initialize macOS Data and boot"
+confirm = "Erase macOS Data and initialize it from this installation seed?"
+confirm_titles = ["Initialize Data and boot"]
+confirm_args = ["data-reset=1 aks-data-identity=2"]
+
+[payload.adt]
+chip_id = "6050"
+owned_memory_size = "0x180000000"
+owned_memory_excluded_ranges = 64
+loader_inputs = true
+owned_memory_outside_ranges = 64
+owned_memory_outside_reserved = ["0xd0000000:0x70000"]
+packed_data_ramdisk = true
+persistent_data = true
+unique_chip_id = "required"
+
+[payload.runtime]
+tool = "scripts/build-boot-runtime.py"
+target = "macos27"
+build = "26C5035r"
+gpu_addon = false
+gpu_backend = "native"
+data_seed_tool = "scripts/make-macos-data-seed.py"
+skip_setup = true
+# sde31 is 226.33 GiB; root windows + .vroot (~16.4 GiB) + 1 GiB log reserve leave ~208.9 GiB.
+# 192 GiB keeps >16 GiB headroom and avoids any root/Data overlap.
+data_gib = 192
+boot_shims = true
+trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"]
+
+[adt.product.string]
+model = "Mac17,11"
+product-soc-name = "Snapdragon 8 Gen 2"
+artwork-display-gamut = "sRGB"
+
+[adt.defaults.u32]
+sleep-disabled = 1
+vmm-present = 1
+"kern.maxvnodes" = 32768
+
+[adt.chosen.u32]
+kernel-ctrr-to-be-enabled = 0
+
+[adt.buttons.string]
+compatible = "buttons"
+device_type = "buttons"
+
+[adt.buttons.strings]
+button-names = ["hold", "voldown", "volup"]
+
+[adt.buttons.u32]
+home-button-type = 2
+
+[package]
+unixnu = "../UniXNU"
+
+[package.defconfig]
+"macos-27.3-26C5035r" = "rtwo_macos_defconfig"

@@ -1,0 +1,9 @@
+# Pinned companion repository commits for reproducible UniXNU-rtwo builds.
+
+[companion.unixnu]
+repository = "UniXNU/UniXNU"
+commit = "e839161d2405ef2fcb4bea26ba72e6203aabc1bf"
+
+[companion.nativemetal]
+repository = "UniXNU/NativeMetal"
+commit = "6e484f522ef620d1fa93a58a32f3f27ea054b43e"
