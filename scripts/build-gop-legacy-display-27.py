@@ -280,7 +280,7 @@ run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func', '--global
 
 # The board probe and the owned support code, compiled with the kernel's own C++ flags.
 r = json.loads((ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json').read_text().strip().rstrip(','))
-source = ROOT / 'kits/sheng/LegacyDisplayProbe.cpp'
+source = ROOT / 'kits/rtwo/LegacyDisplayProbe.cpp'
 
 
 def compile_cpp(src, dst, extra=()):
@@ -321,7 +321,7 @@ def compile_c(src, dst, recipe='osfmk/DEVELOPMENT/startup.o.json', extra=()):
         elif not value.startswith('-W'):
             cmd.append(value)
         i += 1
-    cmd += ['-Os', '-Wall', '-Wextra', '-Werror', '-mgeneral-regs-only', '-I', str(ROOT / '.cache/xnu-work/osfmk'), '-I', str(ROOT / 'kits/sheng'), *extra]
+    cmd += ['-Os', '-Wall', '-Wextra', '-Werror', '-mgeneral-regs-only', '-I', str(ROOT / '.cache/xnu-work/osfmk'), '-I', str(ROOT / 'kits/rtwo'), *extra]
     run(cmd, cwd=rc['directory'])
 
 
@@ -418,7 +418,7 @@ extern "C" OSObject *native_legacy_surface_copy_value(OSObject *,const char *,ui
 ''' if '_native_legacy_surface_plane_offset' not in abi['bindings'] else ''))
 compile_cpp(support, OUT / 'LegacyDisplaySupport27.o')
 # The keystore state service (AppleKeyStoreState) and its probe, unchanged from iPadOS 17.
-keystore_source = ROOT / 'kits/sheng/KeyStoreProbe.cpp'
+keystore_source = ROOT / 'kits/rtwo/KeyStoreProbe.cpp'
 compile_cpp(keystore_source, OUT / 'KeyStoreProbe.o', ('-I', str(ROOT / 'drivers/AppleKeyStoreState')))
 print(run(['python3', ROOT / 'scripts/build-arm-driver.py', 'NativeKeyStoreEvents'], text=True), end='')
 keyevents = ROOT / 'build/apple-key-store-state'
@@ -432,7 +432,7 @@ run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func', '--global
      gop / 'NativeGOPPresenter.o', gop_late])
 # Keyboard, buttons and touch, the iPadOS 17 drivers: their source-API objects (public IOHIDFamily headers, so every IOHIDDevice
 # virtual keeps its real name and pointer-authentication discriminator), linked against the original IOHIDDevice of this fileset.
-DEVICE = Path(os.environ.get('UNIXNU_DEVICE') or (ROOT / 'kits/sheng').resolve().parent)
+DEVICE = Path(os.environ.get('UNIXNU_DEVICE') or (ROOT / 'kits/rtwo').resolve().parent)
 # The UniXNU checkout's copy: it reads the OS profile next to it.
 # The HID source is the tree's refer link (a clean pinned clone of the feed), not a hand-placed copy.
 print(run(['python3', ROOT / 'scripts/build-sheng-source-drivers.py', '--tree', ROOT, '--device', DEVICE], text=True), end='')
@@ -479,7 +479,7 @@ keyboard_command, i = [], 0
 while i < len(hid_command):
     value = hid_command[i]
     if value == hid_source:
-        keyboard_command.append(str(ROOT / 'kits/sheng/KeyboardCover.cpp'))
+        keyboard_command.append(str(ROOT / 'kits/rtwo/KeyboardCover.cpp'))
     elif value in ('-o', '-MF'):
         keyboard_command += [value, str(KEYBOARD_DIR / ('KeyboardCover.o' if value == '-o' else 'KeyboardCover.d'))]
         i += 1
@@ -541,7 +541,7 @@ run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func', '--global
 keyboard_late = KEYBOARD_DIR / 'KeyboardCover.late.o'
 run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func', '--globalize-symbol=__GLOBAL__sub_I_KeyboardCover.cpp',
      KEYBOARD_DIR / 'KeyboardCover.o', keyboard_late])
-hid_probe = ROOT / 'kits/sheng/HidInputProbe.cpp'
+hid_probe = ROOT / 'kits/rtwo/HidInputProbe.cpp'
 compile_cpp(hid_probe, OUT / 'HidInputProbe.o')
 input_objects = [hid_late, keyboard_late, OUT / 'hid-bindings.o', OUT / 'hid-addresses.o', OUT / 'HidInputProbe.o'] + \
     [SRC / (stem + '.o') for stem in ('TouchProbe', 'ButtonProbe', 'GeniSpi', 'NvtProtocol', 'NvtTouchCore', 'NvtFirmware')]
@@ -595,14 +595,14 @@ if HAS_ALS_HID:
     while i < len(hid_command):
         value = hid_command[i]
         if value == hid_source:
-            als_hid_command.append(str(ROOT / 'kits/sheng/ShengAlsHidService.cpp'))
+            als_hid_command.append(str(ROOT / 'kits/rtwo/ShengAlsHidService.cpp'))
         elif value in ('-o', '-MF'):
             als_hid_command += [value, str(ALS_HID_DIR / ('ShengAlsHidService.o' if value == '-o' else 'ShengAlsHidService.d'))]
             i += 1
         elif value != '-DNATIVE_HID_SOURCE_API=1':
             als_hid_command.append(value)
         i += 1
-    als_hid_command += ['-Oz', '-I', str(ROOT / 'kits/sheng'), '-I', str(ALS_HID_DIR / 'include')]
+    als_hid_command += ['-Oz', '-I', str(ROOT / 'kits/rtwo'), '-I', str(ALS_HID_DIR / 'include')]
     run(als_hid_command, cwd=r['directory'])
     als_hid_raw = (ALS_HID_DIR / 'ShengAlsHidService.o').read_bytes()
     als_hid_found = object_symbols(als_hid_raw)
@@ -657,7 +657,7 @@ if HAS_ALS_HID:
 # kernel flags give them the kernel's ABI. Classes registered late leave __mod_init_func; their probes run the initializers.
 board_dir = OUT / 'board'
 board_dir.mkdir(exist_ok=True)
-KITS = ROOT / 'kits/sheng'
+KITS = ROOT / 'kits/rtwo'
 # As on iPadOS 17, ATH12K_WIFI_DIR names a checkout whose deps/linux holds the driver sources.
 WIFI = Path(os.environ.get('ATH12K_WIFI_DIR') or DEVICE / 'drivers/Ath12kWifi')
 require((WIFI / 'include/nw_abi.h').exists(), 'Ath12kWifi module directory')
