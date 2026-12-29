@@ -188,8 +188,7 @@ jobs:
 
           echo "Downloading official macOS ARM64 LLVM binutils (llvm-objcopy, llvm-nm, etc.)..."
           mkdir -p .mac-llvm
-          LLVM_URL="$(gh release view --repo llvm/llvm-project --json assets \
-            --jq '[.assets[] | select(.name | test("^LLVM-[0-9.]+-macOS-ARM64\\.tar\\.xz$"))][0].url')"
+          LLVM_URL="https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.5/LLVM-23.1.5-macOS-ARM64.tar.xz"
           echo "LLVM_URL=$LLVM_URL"
           curl -fsSL "$LLVM_URL" | tar -xJ --strip-components=1 -C .mac-llvm
           ls -la .mac-tools/bin .mac-llvm/bin/llvm-objcopy .mac-llvm/bin/llvm-nm
