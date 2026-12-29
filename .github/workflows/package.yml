@@ -165,7 +165,6 @@ jobs:
           ./unixnu defconfig rtwo_macos_defconfig -D ../device --os macos-27
           ./unixnu fetch -D ../device
           ./unixnu ipsw info --os macos-27
-          ./unixnu ipsw fetch --os macos-27
           cd ..
           echo "Downloading standalone macOS arm64 Python 3.13 for iDroid guest..."
           mkdir -p .mac-py3
@@ -185,9 +184,10 @@ jobs:
             python3 --version
             xcodebuild -version
             xcrun --sdk macosx --show-sdk-version
-            which unifdef || true
+            which compression_tool unifdef || true
             cd /work/workspace/UniXNU
             ./unixnu defconfig rtwo_macos_defconfig -D ../device --os macos-27
+            ./unixnu ipsw fetch --os macos-27
             ./unixnu build kernel --os macos-27 -j 4
             ls -lh out/rtwo/macos-27.3-26C5035r/rtwo_macos/kernel/kernel.macho
 
