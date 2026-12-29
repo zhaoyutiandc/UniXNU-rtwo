@@ -177,7 +177,7 @@ jobs:
             --jq '[.assets[] | select(.name | test("^cmake-[0-9.]+-macos-universal\\.tar\\.gz$"))][0].url')"
           echo "CMAKE_URL=$CMAKE_URL"
           curl -fsSL "$CMAKE_URL" | tar -xz -C .mac-tools
-          ln -sf "$(echo "$PWD"/.mac-tools/cmake-*-macos-universal/CMake.app/Contents/bin/cmake | head -n 1)" .mac-tools/bin/cmake
+          (cd .mac-tools/bin && ln -sf ../cmake-*-macos-universal/CMake.app/Contents/bin/cmake cmake)
 
           NINJA_URL="$(gh release view --repo ninja-build/ninja --json assets \
             --jq '[.assets[] | select(.name == "ninja-mac.zip")][0].url')"
