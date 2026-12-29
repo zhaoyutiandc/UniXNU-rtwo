@@ -183,8 +183,8 @@ gpu_backend = "native"
 data_seed_tool = "scripts/make-macos-data-seed.py"
 skip_setup = true
 # sde31 is 226.33 GiB; root windows + .vroot (~16.4 GiB) + 1 GiB log reserve leave ~208.9 GiB.
-# 192 GiB keeps >16 GiB headroom and avoids any root/Data overlap.
-data_gib = 192
+# 205 GiB keeps ~3.9 GiB headroom and matches the shrunk APFS Data seed.
+data_gib = 205
 boot_shims = true
 trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"]
 
