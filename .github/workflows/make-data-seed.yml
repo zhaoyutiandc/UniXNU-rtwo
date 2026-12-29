@@ -1,0 +1,116 @@
+name: make-data-seed
+
+# One-time lightweight workflow to generate a 192 GiB macOS Data seed (data.dbr)
+# using macOS hdiutil/diskutil. Defaults to macos-15 (much faster queue than macos-26)
+# because make-macos-data-seed.py does not require Xcode 26.6.
+# Save the uploaded data.dbr artifact and reuse it in ubuntu-24.04-arm builds!
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS runner image (macos-15 usually allocates much faster than macos-26)"
+        type: choice
+        options: ["macos-15", "macos-26"]
+        default: "macos-15"
+      data_gib:
+        description: "Logical APFS Data volume size in GiB (<= 200 recommended for Moto X40 256GB)"
+        type: string
+        default: "192"
+      username:
+        description: "Initial macOS admin short username"
+        type: string
+        default: "unixnu"
+      real_name:
+        description: "Initial macOS admin display name"
+        type: string
+        default: "UniXNU"
+      auto_login:
+        description: "Enable automatic login for Stage-1 bring-up (no keyboard/touch needed)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    steps:
+      - name: Checkout UniXNU-rtwo
+        uses: actions/checkout@v4
+        with:
+          path: device
+
+      - name: Resolve pinned UniXNU commit
+        id: refs
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import tomllib
+          from pathlib import Path
+          pins = tomllib.loads(Path("device/configs/companion-pins.toml").read_text())
+          print(f'unixnu_ref={pins["companion"]["unixnu"]["commit"]}')
+          PY
+
+      - name: Checkout UniXNU core
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: ${{ steps.refs.outputs.unixnu_ref }}
+          path: UniXNU
+
+      - name: Fetch macOS 27.3 OS image from IPSW
+        working-directory: UniXNU
+        run: |
+          ./unixnu defconfig rtwo_macos_defconfig -D ../device --os macos-27
+          ./unixnu ipsw info --os macos-27
+          ./unixnu ipsw fetch OS --os macos-27
+
+      - name: Generate data.dbr seed
+        working-directory: UniXNU
+        env:
+          DATA_GIB: ${{ inputs.data_gib }}
+          ADMIN_USER: ${{ inputs.username }}
+          ADMIN_REAL_NAME: ${{ inputs.real_name }}
+          ADMIN_PASS: ${{ secrets.UNIXNU_LAB_PASSWORD }}
+          AUTO_LOGIN: ${{ inputs.auto_login }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ADMIN_PASS" ]; then
+            ADMIN_PASS="password"
+            echo "::warning::UNIXNU_LAB_PASSWORD secret is unset; using default password 'password'. Change it after first login!"
+          fi
+          OS_DMG="$(find out/ipsw/26C5035r -maxdepth 2 -name '*.dmg' -size +1G | head -n 1)"
+          if [ -z "$OS_DMG" ]; then
+            echo "error: could not locate OS DMG in out/ipsw/26C5035r" >&2
+            ls -la out/ipsw/26C5035r || true
+            exit 1
+          fi
+          mkdir -p ../seed-out
+          printf '{"name": "%s", "password": "%s", "real_name": "%s"}\n' \
+            "$ADMIN_USER" "$ADMIN_PASS" "$ADMIN_REAL_NAME" > ../account.json
+          chmod 600 ../account.json
+          ARGS=(
+            "$OS_DMG"
+            "../seed-out/data.dbr"
+            --gib "$DATA_GIB"
+            --skip-setup
+            --user-stdin
+          )
+          if [ "$AUTO_LOGIN" = "true" ]; then
+            ARGS+=(--auto-login)
+          fi
+          sudo python3 scripts/make-macos-data-seed.py "${ARGS[@]}" < ../account.json
+          rm -f ../account.json
+          sudo chown "$(id -u):$(id -g)" ../seed-out/data.dbr
+          shasum -a 256 ../seed-out/data.dbr | tee ../seed-out/data.dbr.sha256
+
+      - name: Upload data.dbr artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rtwo-macos27-data-seed-${{ inputs.data_gib }}gib
+          retention-days: 30
+          path: |
+            seed-out/data.dbr
+            seed-out/data.dbr.sha256
