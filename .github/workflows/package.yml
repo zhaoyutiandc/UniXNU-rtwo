@@ -185,7 +185,14 @@ jobs:
           curl -fsSL "$NINJA_URL" -o /tmp/ninja-mac.zip
           unzip -q -o /tmp/ninja-mac.zip -d .mac-tools/bin
           chmod +x .mac-tools/bin/ninja
-          ls -la .mac-tools/bin
+
+          echo "Downloading official macOS ARM64 LLVM binutils (llvm-objcopy, llvm-nm, etc.)..."
+          mkdir -p .mac-llvm
+          LLVM_URL="$(gh release view --repo llvm/llvm-project --json assets \
+            --jq '[.assets[] | select(.name | test("^LLVM-[0-9.]+-macOS-ARM64\\.tar\\.xz$"))][0].url')"
+          echo "LLVM_URL=$LLVM_URL"
+          curl -fsSL "$LLVM_URL" | tar -xJ --strip-components=1 -C .mac-llvm
+          ls -la .mac-tools/bin .mac-llvm/bin/llvm-objcopy .mac-llvm/bin/llvm-nm
 
       - name: Build arm64e macOS 27.3 kernel.macho inside iDroid Xcode 27.3
         id: xcode
@@ -194,13 +201,15 @@ jobs:
           timeout: "7200"
           command: |
             set -euo pipefail
-            export PATH="/work/workspace/.mac-py3/python/bin:/work/workspace/.mac-tools/bin:$PATH"
+            # Keep Xcode 27.3 clang/ld first; append .mac-llvm/bin at the end for llvm-objcopy/llvm-nm.
+            export PATH="/work/workspace/.mac-py3/python/bin:/work/workspace/.mac-tools/bin:$PATH:/work/workspace/.mac-llvm/bin"
             python3 --version
             cmake --version | head -n 1
             ninja --version
+            llvm-objcopy --version | head -n 1
             xcodebuild -version
             xcrun --sdk macosx --show-sdk-version
-            which compression_tool unifdef || true
+            which clang llvm-objcopy compression_tool unifdef || true
             cd /work/workspace/UniXNU
             ./unixnu defconfig rtwo_macos_defconfig -D ../device --os macos-27
             ./unixnu ipsw fetch --os macos-27
