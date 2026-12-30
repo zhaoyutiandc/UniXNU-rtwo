@@ -12,6 +12,7 @@
 #include <stddef.h>
 
 /* ---- Data / hook pointers / diagnostic counters ---- */
+__attribute__((used)) uint32_t unixnu_kernel_stack_shift = 15;
 void *arm64_platform_idle_enter_hook = 0;
 void *arm64_platform_idle_resume_hook = 0;
 void *arm64_platform_sleep_hook = 0;
