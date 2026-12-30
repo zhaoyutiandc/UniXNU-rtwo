@@ -469,9 +469,7 @@ board_dir.mkdir(parents=True, exist_ok=True)
 board_objects = []
 input_objects = []
 if (KITS / "BootProgress.c").is_file():
-    run(["xcrun", "clang", "-target", TRIPLE, "-isysroot", sdk, "-Os", "-mgeneral-regs-only",
-         "-I", str(ROOT / ".cache/xnu-work/osfmk"), "-I", str(KITS),
-         "-c", KITS / "BootProgress.c", "-o", OUT / "BootProgress.o"])
+    compile_c(KITS / "BootProgress.c", OUT / "BootProgress.o", extra=("-Wno-error",))
     input_objects.append(OUT / "BootProgress.o")
     board_objects.append(OUT / "BootProgress.o")
 AES_OUT = OUT / "software-aes"
