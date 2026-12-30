@@ -468,10 +468,6 @@ board_dir = OUT / "board"
 board_dir.mkdir(parents=True, exist_ok=True)
 board_objects = []
 input_objects = []
-if (KITS / "BootProgress.c").is_file():
-    compile_c(KITS / "BootProgress.c", OUT / "BootProgress.o", extra=("-Wno-error",))
-    input_objects.append(OUT / "BootProgress.o")
-    board_objects.append(OUT / "BootProgress.o")
 AES_OUT = OUT / "software-aes"
 AES_OUT.mkdir(exist_ok=True)
 
@@ -531,10 +527,6 @@ if MACOS:
     input_objects += [aes_late, AES_OUT / 'aes-bindings.o', AES_OUT / 'aes-addresses.o', AES_OUT / 'SoftwareAesProbe.o',
                       AES_OUT / 'FairPlayIdentity.o']
     print(f'AES: {len(aes_used)} original bindings, {aes_vt} matches the original {len(aes_slots)} diversities')
-    run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func',
-         '--globalize-symbol=__GLOBAL__sub_I_ShengExternalDisplay.cpp', ext_obj, ext_late])
-    input_objects.append(ext_late)
-    print(f'ExternalDisplay: {len(ext_owned)} owned, {ext_vt} matches all {len(slots)} original diversities')
 # Emit shared IOMobileFramebufferLegacy stubs after scanning all subclasses (NativeLegacyDisplay and ShengExternalDisplay)
 # so any non-pure base slot overridden by one subclass and inherited by another (e.g. setProperties) is bound.
 asm = OUT / 'original-bindings.S'
