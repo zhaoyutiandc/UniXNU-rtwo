@@ -468,6 +468,10 @@ board_dir = OUT / "board"
 board_dir.mkdir(parents=True, exist_ok=True)
 board_objects = []
 input_objects = []
+if (KITS / "Stage1Stubs.c").is_file():
+    compile_c(KITS / "Stage1Stubs.c", OUT / "Stage1Stubs.o", extra=("-Wno-error",))
+    input_objects.append(OUT / "Stage1Stubs.o")
+    board_objects.append(OUT / "Stage1Stubs.o")
 AES_OUT = OUT / "software-aes"
 AES_OUT.mkdir(exist_ok=True)
 
