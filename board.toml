@@ -49,7 +49,6 @@ archives = [
   "component:RamBlock",
   "component:AppleKeyStoreState",
   "build-gop-legacy-display-27.py",
-  "build-fileset-release-reference.py --tree . --lto",
 ]
 config_fragments = ["arch:configs/common.config", "os:configs/macos.config"]
 patch_series = [
